@@ -22,14 +22,20 @@ public class GeneratorController {
     @PostMapping("/run")
     public Map<String, Object> run(@RequestParam(defaultValue = "200") int normal,
                                    @RequestParam(defaultValue = "3") int attacks,
-                                   @RequestParam(defaultValue = "8") int attempts) {
-        List<String> attackIps = generator.run(normal, attacks, attempts);
-        return Map.of("normalEvents", normal, "attackIps", attackIps);
+                                   @RequestParam(defaultValue = "8") int attempts,
+                                   @RequestParam(defaultValue = "2") int scans,
+                                   @RequestParam(defaultValue = "15") int paths) {
+        Map<String, List<String>> ips = generator.run(normal, attacks, attempts, scans, paths);
+        return Map.of("normalEvents", normal,
+                "bruteForceIps", ips.get("bruteForceIps"),
+                "scanIps", ips.get("scanIps"));
     }
 
     @PostMapping("/evaluate")
-    public Map<String, Object> evaluate(@RequestBody List<String> attackIps) {
+    public Map<String, Object> evaluate(@RequestParam(required = false) String rule,
+                                        @RequestBody List<String> attackIps) {
         List<String> alertedIps = alertRepository.findAll().stream()
+                .filter(a -> rule == null || rule.equals(a.getRuleName()))
                 .map(Alert::getSourceIp).distinct().toList();
 
         long detected = attackIps.stream().filter(alertedIps::contains).count();

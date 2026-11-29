@@ -8,6 +8,7 @@ import pl.mateusz.projektinzynierski.model.SecurityEvent;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 
 @Service
@@ -58,5 +59,26 @@ public class TrafficGenerator {
         }
         sendNormalTraffic(normalEvents / 2);
         return attackIps;
+    }
+
+    public String sendEndpointScan(int index, int paths) {
+        String ip = "198.51.100." + (1 + index);
+        Instant start = Instant.now().minusSeconds(paths);
+        for (int i = 0; i < paths; i++) {
+            producer.send(new SecurityEvent(start.plusSeconds(i), ip, null,
+                    EventType.HTTP_REQUEST, "/probe-" + i, 404, "generator"));
+        }
+        return ip;
+    }
+
+    public Map<String, List<String>> run(int normalEvents, int bruteForceAttacks, int attemptsPerAttack,
+                                         int scans, int pathsPerScan) {
+        List<String> bruteIps = new ArrayList<>();
+        List<String> scanIps = new ArrayList<>();
+        sendNormalTraffic(normalEvents / 2);
+        for (int i = 0; i < bruteForceAttacks; i++) bruteIps.add(sendBruteForce(i, attemptsPerAttack));
+        for (int i = 0; i < scans; i++) scanIps.add(sendEndpointScan(i, pathsPerScan));
+        sendNormalTraffic(normalEvents / 2);
+        return Map.of("bruteForceIps", bruteIps, "scanIps", scanIps);
     }
 }
