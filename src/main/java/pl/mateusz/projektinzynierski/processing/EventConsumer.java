@@ -12,24 +12,29 @@ import java.util.List;
 @Component
 public class EventConsumer {
 
-    private final EventRepository eventRepository;
-    private final AlertRepository alertRepository;
-    private final List<DetectionRule> rules;
+  private final EventRepository eventRepository;
+  private final AlertRepository alertRepository;
+  private final List<DetectionRule> rules;
 
-    public EventConsumer(EventRepository eventRepository,
-                         AlertRepository alertRepository,
-                         List<DetectionRule> rules) {
-        this.eventRepository = eventRepository;
-        this.alertRepository = alertRepository;
-        this.rules = rules;
-    }
+  public EventConsumer(
+      EventRepository eventRepository, AlertRepository alertRepository, List<DetectionRule> rules) {
+    this.eventRepository = eventRepository;
+    this.alertRepository = alertRepository;
+    this.rules = rules;
+  }
 
-    @KafkaListener(topics = KafkaTopicConfig.EVENTS_TOPIC, groupId = "siem-group")
-    public void consume(SecurityEvent event) {
-        eventRepository.save(EventEntity.from(event));
-        rules.forEach(rule -> rule.evaluate(event).ifPresent(alert -> {
-            alertRepository.save(alert);
-            System.out.println("ALERT: " + alert.getDescription());
-        }));
+  @KafkaListener(topics = KafkaTopicConfig.EVENTS_TOPIC, groupId = "siem-group", batch = "true")
+  public void consume(List<SecurityEvent> events) {
+    eventRepository.saveAll(events.stream().map(EventEntity::from).toList());
+    for (SecurityEvent event : events) {
+      rules.forEach(
+          rule ->
+              rule.evaluate(event)
+                  .ifPresent(
+                      alert -> {
+                        alertRepository.save(alert);
+                        System.out.println("ALERT: " + alert.getDescription());
+                      }));
     }
-}
+  }
+    }
