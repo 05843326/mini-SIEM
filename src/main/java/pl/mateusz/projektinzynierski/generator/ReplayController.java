@@ -140,4 +140,73 @@ public class ReplayController {
     result.put("expectedIps", new ArrayList<>(expectedAlertsPerIp.keySet()));
     return result;
   }
+
+  @GetMapping("/openssh/sensitivity")
+  public List<Map<String, Object>> sensitivity(
+      @RequestParam(defaultValue = "data/OpenSSH_2k.log") String path,
+      @RequestParam(defaultValue = "2015") int year)
+      throws IOException {
+
+    List<Map.Entry<String, Instant>> failures = new ArrayList<>();
+    int currentYear = year;
+    int prevMonth = -1;
+
+    try (BufferedReader reader =
+        Files.newBufferedReader(Path.of(path), StandardCharsets.ISO_8859_1)) {
+      String line;
+      while ((line = reader.readLine()) != null) {
+        Matcher m = LINE.matcher(line);
+        if (!m.matches()) continue;
+        int month = MONTHS.indexOf(m.group(1)) + 1;
+        if (month == 0) continue;
+        if (prevMonth != -1 && month < prevMonth) currentYear++;
+        prevMonth = month;
+        Matcher f = FAILED.matcher(m.group(6));
+        if (!f.find()) continue;
+        Instant ts =
+            LocalDateTime.of(
+                    currentYear,
+                    month,
+                    Integer.parseInt(m.group(2)),
+                    Integer.parseInt(m.group(3)),
+                    Integer.parseInt(m.group(4)),
+                    Integer.parseInt(m.group(5)))
+                .toInstant(ZoneOffset.UTC);
+        failures.add(new AbstractMap.SimpleEntry<>(f.group(2), ts));
+      }
+    }
+
+    int[] thresholds = {3, 5, 10, 20};
+    int[] windows = {30, 60, 120};
+    List<Map<String, Object>> rows = new ArrayList<>();
+
+    for (int threshold : thresholds) {
+      for (int window : windows) {
+        Map<String, Deque<Instant>> state = new HashMap<>();
+        Set<String> alertedIps = new TreeSet<>();
+        int alerts = 0;
+        for (Map.Entry<String, Instant> e : failures) {
+          Deque<Instant> times = state.computeIfAbsent(e.getKey(), k -> new ArrayDeque<>());
+          Instant ts = e.getValue();
+          times.addLast(ts);
+          while (!times.isEmpty() && times.peekFirst().isBefore(ts.minusSeconds(window))) {
+            times.pollFirst();
+          }
+          if (times.size() >= threshold) {
+            alerts++;
+            alertedIps.add(e.getKey());
+            times.clear();
+          }
+        }
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("threshold", threshold);
+        row.put("windowSeconds", window);
+        row.put("alertedIps", alertedIps.size());
+        row.put("alerts", alerts);
+        rows.add(row);
+      }
+    }
+    return rows;
+  }
+
 }
