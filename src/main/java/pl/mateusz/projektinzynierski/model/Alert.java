@@ -18,6 +18,9 @@ public class Alert {
   private String sourceIp;
   private String severity;
 
+  @Enumerated(EnumType.STRING)
+  private AlertStatus status = AlertStatus.NEW;
+
   @Column(length = 500)
   private String description;
 
@@ -71,5 +74,13 @@ public class Alert {
 
   public void setEventTime(Instant eventTime) {
     this.eventTime = eventTime;
+  }
+
+  public AlertStatus getStatus() {
+    return status == null ? AlertStatus.NEW : status;
+  }
+
+  public void setStatus(AlertStatus status) {
+    this.status = status;
   }
 }

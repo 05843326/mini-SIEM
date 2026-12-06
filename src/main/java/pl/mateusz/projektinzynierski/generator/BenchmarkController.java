@@ -19,7 +19,7 @@ public class BenchmarkController {
 
     @PostMapping("/run")
     public Map<String, Object> run(
-            @RequestParam(defaultValue = "10000") int events,
+            @RequestParam(defaultValue = "50000") int events,
             @RequestParam(defaultValue = "120") int timeoutSeconds)
             throws InterruptedException {
 
@@ -50,6 +50,7 @@ public class BenchmarkController {
         result.put("totalSeconds", round(totalSeconds));
         result.put("sendEventsPerSecond", round(events / sendSeconds));
         result.put("endToEndEventsPerSecond", round(saved / totalSeconds));
+
         return result;
     }
 
