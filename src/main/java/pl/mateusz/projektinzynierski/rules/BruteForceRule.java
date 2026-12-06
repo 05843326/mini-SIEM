@@ -1,5 +1,7 @@
 package pl.mateusz.projektinzynierski.rules;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import pl.mateusz.projektinzynierski.model.Alert;
 import pl.mateusz.projektinzynierski.model.EventType;
@@ -16,10 +18,22 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class BruteForceRule implements DetectionRule {
 
-    private static final int THRESHOLD = 5;
-    private static final Duration WINDOW = Duration.ofSeconds(60);
+    private final int threshold;
+    private final Duration window;
 
     private final Map<String, Deque<Instant>> failures = new ConcurrentHashMap<>();
+
+    public BruteForceRule() {
+        this(5, 60);
+    }
+
+    @Autowired
+    public BruteForceRule(
+            @Value("${siem.rules.bruteforce.threshold:5}") int threshold,
+            @Value("${siem.rules.bruteforce.window-seconds:60}") long windowSeconds) {
+        this.threshold = threshold;
+        this.window = Duration.ofSeconds(windowSeconds);
+    }
 
     @Override
     public Optional<Alert> evaluate(SecurityEvent event) {
@@ -33,11 +47,11 @@ public class BruteForceRule implements DetectionRule {
             Instant now = event.timestamp();
             times.addLast(now);
 
-            while (!times.isEmpty() && times.peekFirst().isBefore(now.minus(WINDOW))) {
+            while (!times.isEmpty() && times.peekFirst().isBefore(now.minus(window))) {
                 times.pollFirst();
             }
 
-            if (times.size() >= THRESHOLD) {
+            if (times.size() >= threshold) {
                 int count = times.size();
                 times.clear();
                 return Optional.of(new Alert(
@@ -46,7 +60,7 @@ public class BruteForceRule implements DetectionRule {
                         event.sourceIp(),
                         "HIGH",
                         count + " nieudanych logowan z IP " + event.sourceIp()
-                                + " w ciagu " + WINDOW.getSeconds() + " s"));
+                                + " w ciagu " + window.getSeconds() + " s"));
             }
         }
         return Optional.empty();

@@ -1,5 +1,7 @@
 package pl.mateusz.projektinzynierski.rules;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import pl.mateusz.projektinzynierski.model.Alert;
 import pl.mateusz.projektinzynierski.model.EventType;
@@ -18,12 +20,24 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class EndpointScanRule implements DetectionRule {
 
-    private static final int DISTINCT_THRESHOLD = 10;
-    private static final Duration WINDOW = Duration.ofSeconds(30);
+    private final int distinctThreshold;
+    private final Duration window;
 
     private record Hit(Instant time, String endpoint) {}
 
     private final Map<String, Deque<Hit>> hits = new ConcurrentHashMap<>();
+
+    public EndpointScanRule() {
+        this(10, 30);
+    }
+
+    @Autowired
+    public EndpointScanRule(
+            @Value("${siem.rules.scan.distinct-paths:10}") int distinctThreshold,
+            @Value("${siem.rules.scan.window-seconds:30}") long windowSeconds) {
+        this.distinctThreshold = distinctThreshold;
+        this.window = Duration.ofSeconds(windowSeconds);
+    }
 
     @Override
     public Optional<Alert> evaluate(SecurityEvent event) {
@@ -40,14 +54,14 @@ public class EndpointScanRule implements DetectionRule {
             Instant now = event.timestamp();
             deque.addLast(new Hit(now, event.endpoint()));
 
-            while (!deque.isEmpty() && deque.peekFirst().time().isBefore(now.minus(WINDOW))) {
+            while (!deque.isEmpty() && deque.peekFirst().time().isBefore(now.minus(window))) {
                 deque.pollFirst();
             }
 
             Set<String> distinct = new HashSet<>();
             deque.forEach(h -> distinct.add(h.endpoint()));
 
-            if (distinct.size() >= DISTINCT_THRESHOLD) {
+            if (distinct.size() >= distinctThreshold) {
                 int count = distinct.size();
                 deque.clear();
                 return Optional.of(new Alert(
@@ -56,7 +70,7 @@ public class EndpointScanRule implements DetectionRule {
                         event.sourceIp(),
                         "MEDIUM",
                         count + " roznych sciezek z 404 z IP " + event.sourceIp()
-                                + " w ciagu " + WINDOW.getSeconds() + " s"));
+                                + " w ciagu " + window.getSeconds() + " s"));
             }
         }
         return Optional.empty();
